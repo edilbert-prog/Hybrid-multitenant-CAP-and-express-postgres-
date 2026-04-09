@@ -36,40 +36,46 @@ cds.on('bootstrap', app => {
     try {
       console.log('🚀 Creating schema...')
       await cds.run(`CREATE SCHEMA IF NOT EXISTS "${tenant}"`)
+      await cds.run(`CREATE EXTENSION IF NOT EXISTS "pgcrypto"`)
 
       console.log('📦 Loading CDS model...')
-      const model = await cds.load('*')
+      const model = await cds.load('db')   // ✅ fixed
 
       console.log('⚙️ Compiling model...')
       const statements = cds.compile.to.sql(model, {
-  dialect: 'postgres'
-})
+        dialect: 'postgres'
+      })
 
       console.log('🧱 Creating tables in schema...')
 
       for (let stmt of statements) {
 
-        // inject schema into tables
-        stmt = stmt.replace(
-          /CREATE TABLE\s+"?(\w+)"?/i,
-          `CREATE TABLE "${tenant}"."$1"`
-        )
+  stmt = stmt.replace(
+    /CREATE TABLE\s+"?(\w+)"?/i,
+    `CREATE TABLE "${tenant}"."$1"`
+  )
 
-        // inject schema into views (optional)
-        stmt = stmt.replace(
-          /CREATE VIEW\s+"?(\w+)"?/i,
-          `CREATE VIEW "${tenant}"."$1"`
-        )
+  stmt = stmt.replace(
+    /CREATE VIEW\s+"?(\w+)"?/i,
+    `CREATE VIEW "${tenant}"."$1"`
+  )
 
-        await cds.run(stmt)
-      }
+  await cds.run(stmt)
+}
 
+// ✅ 👉 ADD THIS RIGHT HERE
+await cds.run(`
+  ALTER TABLE "${tenant}"."Orders"
+  ALTER COLUMN id SET DEFAULT gen_random_uuid()
+`)
       console.log(`✅ Tenant ready: ${tenant}`)
 
       const tenantUrl =
         `https://${subdomain}-cap-saas-approuter.cfapps.ap10.hana.ondemand.com`
 
-      res.status(200).send(tenantUrl)
+      res.status(200).json({
+  subscriptionUrl: tenantUrl
+})
 
     } catch (error) {
       console.error('❌ Onboarding failed:', error)
@@ -105,31 +111,17 @@ cds.on('bootstrap', app => {
     console.log('📦 getDependencies called')
     res.status(200).json([])
   })
-})
 
-//////////////////////////////////////////////////////
-// 🔥 SCHEMA SWITCHING (PER REQUEST)
-//////////////////////////////////////////////////////
-cds.on('served', () => {
-  cds.db.before('*', async (req) => {
-
-    // ❗ CRITICAL: skip onboarding + system calls
-    if (!req.tenant || req.tenant === 't0') {
-      console.log('⏭ Skipping schema switch (provider/onboarding)')
-      return
-    }
-
-    const tenant = normalizeTenant(req.tenant)
-
-    console.log(`🔀 Using schema: ${tenant}`)
-
-    try {
-      await cds.run(`SET search_path TO "${tenant}"`)
-    } catch (err) {
-      console.error(`❌ Failed to switch schema: ${tenant}`, err)
-      throw err
-    }
-  })
+  //////////////////////////////////////////////////////
+  // 🔗 MOUNT EXPRESS BACKEND (IMPORTANT)
+  //////////////////////////////////////////////////////
+ try {
+  const backendApp = require('./backend/app')
+  app.use('/backend', backendApp)
+  console.log('🔗 Express backend mounted at /backend')
+} catch (e) {
+  console.error('❌ Backend failed to load:', e)
+}
 })
 
 module.exports = cds.server

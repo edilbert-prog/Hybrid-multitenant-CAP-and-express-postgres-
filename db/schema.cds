@@ -1,7 +1,7 @@
 using { managed } from '@sap/cds/common';
 
 entity Orders : managed {
-  key ID     : UUID;
+  key ID     : UUID@default.uuid;
       title  : String not null;
       amount : Integer;
 }

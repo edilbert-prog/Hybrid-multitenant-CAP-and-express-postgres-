@@ -1,92 +1,58 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import { apiFetch } from "./api";
 
 function App() {
 
-  const [message, setMessage] = useState("Loading...");
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [orders, setOrders] = useState([]);
 
-  // Load welcome message
-useEffect(() => {
+  //////////////////////////////////////////////////////
+  // ➕ CREATE ORDER
+  //////////////////////////////////////////////////////
+  const createOrder = async () => {
+    try {
+      await apiFetch("/backend/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          title,
+          amount: Number(amount)
+        })
+      });
 
-  fetch("/odata/v4/orders/Welcome()")
-    .then(res => res.json())
-    .then(data => {
-      setMessage(data.value);
-    })
-    .catch(err => {
+      alert("Order created!");
+
+      setTitle("");
+      setAmount("");
+
+      loadOrders();
+
+    } catch (err) {
       console.error(err);
-      setMessage("Error connecting to backend");
-    });
+      alert("Failed to create order");
+    }
+  };
 
-}, []);
-
-
-  // Create order
- const createOrder = async () => {
-
-  try {
-
-    //Fetch CSRF token
-    const tokenRes = await fetch("/odata/v4/orders/Orders", {
-      method: "GET",
-      headers: {
-        "X-CSRF-Token": "Fetch"
-      }
-    });
-
-    const csrfToken = tokenRes.headers.get("x-csrf-token");
-
-    // Send POST request
-    const res = await fetch("/odata/v4/orders/Orders", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRF-Token": csrfToken
-      },
-      body: JSON.stringify({
-        title: title,
-        amount: Number(amount)
-      })
-    });
-
-    if (!res.ok) throw new Error("Failed to create order");
-
-    alert("Order created!");
-
-    setTitle("");
-    setAmount("");
-
-    loadOrders();
-
-  } catch (err) {
-    console.error(err);
-  }
-
-};
-
-
-  // Load orders
-  const loadOrders = () => {
-
-  fetch("/odata/v4/orders/Orders")
-    .then(res => {
-      if (!res.ok) throw new Error("Failed to load orders");
-      return res.json();
-    })
-    .then(data => {
-      setOrders(data.value);
-    })
-    .catch(err => console.error(err));
-
-};
-
+  //////////////////////////////////////////////////////
+  // 📦 LOAD ORDERS
+  //////////////////////////////////////////////////////
+  const loadOrders = async () => {
+    try {
+      const data = await apiFetch("/backend/orders");
+      setOrders(data);
+    } catch (err) {
+      console.error(err);
+      alert("Failed to load orders");
+    }
+  };
 
   return (
     <div style={{ padding: "20px", fontFamily: "Arial" }}>
 
-      <h1>{message}</h1>
+      <h1>Orders App</h1>
 
       <hr />
 
@@ -128,7 +94,6 @@ useEffect(() => {
 
     </div>
   );
-
 }
 
 export default App;
